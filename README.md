@@ -33,7 +33,7 @@ When an editor clicks "View page" in the TYPO3 backend, the target page may be o
 This extension solves this by:
 
 1. **Token generation** -- When the editor triggers a frontend preview, a short-lived token (20s TTL) is generated. Only its SHA-256 hash is stored, in `tx_multisitebelogin_token`, together with the user, the MFA state and the login group of the issuing session. Tokens are only issued for URLs on a domain of a configured site.
-2. **Redirect** -- The preview URL is rewritten to pass through the token authentication endpoint (`/typo3/msbl/tokenauth`) with the token, user ID, and original target URL.
+2. **Redirect** -- The preview URL is rewritten to pass through the token authentication endpoint (`<entryPoint>/msbl/tokenauth`, by default `/typo3/msbl/tokenauth`) with the token, user ID, and original target URL.
 3. **Token validation** -- The middleware intercepts the request, validates the token against the token table, consumes it (single use) and authenticates the user. The new session joins the login group of the issuing session. If the user has MFA enabled, the session on the target domain is only accepted as MFA-verified when the issuing session has passed MFA.
 4. **Cookie propagation** -- A backend session cookie with `SameSite=None` is set on the response, enabling cross-domain authentication.
 5. **Redirect to target** -- The editor is redirected to the original preview URL, now fully authenticated.
@@ -47,7 +47,7 @@ Backend (domain-a.com)                    Frontend (domain-b.com)
         |                                         |
         |  1. Editor clicks "View page"           |
         |  2. Token generated, hash stored         |
-        |  3. Redirect to /typo3/msbl/tokenauth   |
+        |  3. Redirect to .../msbl/tokenauth      |
         |         with ?msblToken=...&userid=...   |
         |  ─────────────────────────────────────>  |
         |                                         |  4. Middleware validates token
@@ -62,7 +62,7 @@ Backend (domain-a.com)                    Frontend (domain-b.com)
 |-----------|-------------|
 | `TokenGenerator` | Generates 40-char random hex tokens via `TYPO3\CMS\Core\Crypto\Random` |
 | `TokenAuthenticationService` | TYPO3 auth service (`subtype: getUserBE,authUserBE`) that authenticates the user whose token the middleware has verified; inactive on all other requests |
-| `TokenLoginAuthenticator` | PSR-15 middleware on `/typo3/msbl/tokenauth` -- validates and consumes the token, carries over the MFA state, sets session cookie, redirects |
+| `TokenLoginAuthenticator` | PSR-15 middleware on `<entryPoint>/msbl/tokenauth` -- validates and consumes the token, carries over the MFA state, sets session cookie, redirects |
 | `LoginController` | Backend route `/msbl/redirectToFrontend` -- checks the target URL against the configured sites, generates token, builds redirect URL |
 | `LoginTokenStore` | Issues and consumes tokens in `tx_multisitebelogin_token`, independent of the session backend |
 | `TokenController` | Token generation as JSON (currently not registered as a route) |
@@ -86,7 +86,7 @@ Backend (domain-a.com)                    Frontend (domain-b.com)
 - Tokens expire after 20 seconds and can only be used once, also with concurrent requests
 - Only a hash of each token is stored
 - Each session keeps all of its unexpired tokens, so issuing a new token (e.g. a second workspace preview) does not invalidate one that is still in flight
-- Tokens are only accepted on `/typo3/msbl/tokenauth`, not on other backend URLs
+- Tokens are only accepted on `<entryPoint>/msbl/tokenauth` (below the configured backend entry point), not on other backend URLs
 - Tokens are only issued for domains of configured sites, and the token endpoint only redirects to its own domain
 - With MFA, the login on another domain requires that the issuing session has passed MFA
 - In switch user mode, the session on the other domain is in switch user mode as well (original user in the record history, "exit switch user", no system maintainer privileges)
