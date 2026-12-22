@@ -31,6 +31,7 @@ use TYPO3\CMS\Core\Http\HtmlResponse;
 use TYPO3\CMS\Core\Http\NormalizedParams;
 use TYPO3\CMS\Core\Http\RedirectResponse;
 use TYPO3\CMS\Core\Http\SetCookieService;
+use TYPO3\CMS\Core\Routing\BackendEntryPointResolver;
 use TYPO3\CMS\Core\Utility\HttpUtility;
 use WapplerSystems\MultisiteBelogin\Authentication\TokenAuthenticationService;
 use WapplerSystems\MultisiteBelogin\Service\LoginTokenStore;
@@ -46,15 +47,17 @@ class TokenLoginAuthenticator implements MiddlewareInterface
 
     public function __construct(private BackendUserAuthentication $backendUserAuthentication,
                                 protected Context                 $context,
-                                private readonly LoginTokenStore  $loginTokenStore)
+                                private readonly LoginTokenStore  $loginTokenStore,
+                                private readonly BackendEntryPointResolver $backendEntryPointResolver)
     {
 
     }
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        $requestedUri = $request->getUri();
-        if (str_starts_with($requestedUri->getPath(), '/typo3/msbl/tokenauth')) {
+        // Compare the path below the backend entry point (e.g. /typo3/ or /subdir/typo3/), so installations in a
+        // subdirectory work as well. The route multisitebelogin_tokenauth has no target, this middleware answers it.
+        if ($request->getUri()->getPath() === $this->backendEntryPointResolver->getPathFromRequest($request) . 'msbl/tokenauth') {
             return $this->processRequest($request);
         }
         return $handler->handle($request);
